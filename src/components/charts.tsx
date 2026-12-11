@@ -42,7 +42,7 @@ export function TrendChart({
     1,
   )},${(H - PAD_B).toFixed(1)} Z`;
 
-  const fmt = (v: number) => formatCompact(v);
+  const fmt = (v: number) => (currency ? formatCompact(v) : formatCompact(v));
 
   // Gridlines at 3 levels between min and max.
   const gridLevels = [1 / 3, 2 / 3, 1].map((f) => min + f * span);
@@ -120,7 +120,9 @@ export function CategoryBars({
               style={{ width: `${Math.max(2, (it.value / max) * 100)}%` }}
             />
           </span>
-          <span className="bar-value num">{formatCompact(it.value)}</span>
+          <span className="bar-value num">
+            {currency ? formatCompact(it.value) : formatCompact(it.value)}
+          </span>
         </li>
       ))}
     </ul>
