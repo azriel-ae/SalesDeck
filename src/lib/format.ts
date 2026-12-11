@@ -203,5 +203,8 @@ export function formatCell(value: unknown): string {
   if (!s) return "—";
   const num = toNumber(s);
   if (num !== null && s.trim().match(/^-?[\d.,]+$/)) return formatNumber(num);
+  if (s.length > 10 && toDate(s) && DATE_RE.test("")) {
+    return formatDateTime(s);
+  }
   return s;
 }
