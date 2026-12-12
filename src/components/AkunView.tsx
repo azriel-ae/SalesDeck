@@ -120,37 +120,17 @@ export default function AkunView({
             <h2>Aktifkan dulu penyimpanan akun</h2>
             <span className="sub">butuh satu env var lagi</span>
           </div>
-          <p style={{ marginTop: 0, fontSize: 14, color: "var(--ink-soft)" }}>
-            Sekarang SalesDeck berjalan dengan <b>satu akun dari env</b> (
-            <code>SALESDECK_USERNAME</code> / <code>SALESDECK_PASSWORD</code>) dan belum
-            punya tempat menyimpan daftar akun. Aktifkan mode database supaya halaman ini bisa
-            membuat akun untuk orang lain:
-          </p>
-          <ol style={{ lineHeight: 1.9, fontSize: 14 }}>
+          <ol style={{ lineHeight: 1.9, fontSize: 14, marginTop: 0, paddingLeft: 20 }}>
             <li>
-              Buat satu Postgres baru (mis. project baru gratis di{" "}
-              <b>neon.tech</b>) — tidak perlu sama dengan database Drivebase, dan{" "}
-              <b>repo Drivebase tidak disentuh sama sekali</b>.
+              Buat <b>project baru di Drivebase</b> khusus untuk akun SalesDeck.
             </li>
             <li>
-              Copy connection string-nya (formatnya{" "}
-              <code>postgresql://…?sslmode=require</code>), lalu di Vercel project
-              SalesDeck: <b>Settings → Environment Variables</b>.
+              Salin connection string-nya, lalu di Vercel project SalesDeck: <b>Settings → Environment Variables</b> — tempel sebagai <code>DATABASE_URL</code>, lalu redeploy.
             </li>
             <li>
-              Tambah <code>DATABASE_URL</code> dengan nilai connection string tadi, lalu
-              redeploy.
-            </li>
-            <li>
-              Buka halaman ini lagi — SalesDeck otomatis membuat tabel{" "}
-              <code>sd_users</code> dan mengisi admin awal dari username/password env yang
-              sekarang.
+              Buka halaman ini lagi — tabel akun dibuat otomatis dan siap dipakai.
             </li>
           </ol>
-          <p style={{ fontSize: 13.5, color: "var(--ink-soft)", marginBottom: 0 }}>
-            Setelah aktif, kamu bisa membuat akun staff/admin lengkap dengan ganti password
-            sendiri — password disimpan sebagai hash scrypt, bukan teks polos.
-          </p>
         </div>
         {node}
       </>

@@ -8,8 +8,8 @@ import { dashboardPassword, dashboardUsername } from "./session";
  * Accounts. SalesDeck's own user table — completely separate from the
  * sales data, which still only ever flows in from Drivebase over HTTP.
  *
- * - DATABASE_URL set   → users live in the `sd_users` table (this can be a
- *   brand-new Postgres/Neon project; nothing else touches that DB).
+ * - DATABASE_URL set   → users live in the `sd_users` table (a Postgres
+ *   project created from Drivebase works fine).
  * - DATABASE_URL unset → single env account (SALESDECK_USERNAME/PASSWORD)
  *   and account management is disabled in the UI.
  */
