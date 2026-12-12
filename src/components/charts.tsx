@@ -210,3 +210,144 @@ export function CategoryBars({
     </ul>
   );
 }
+
+/* ---------------------------------------------------------------- */
+/* Category donut                                                     */
+/* ---------------------------------------------------------------- */
+
+const DONUT_COLORS = ["#16855c", "#2e9d74", "#5cbb93", "#8fd4b6", "#bfe5d5", "#dcefe7"];
+
+/** Donut ring showing each category's share of the total, with a legend. */
+export function CategoryDonut({
+  items,
+  currency,
+}: {
+  items: Point[];
+  currency: boolean;
+}) {
+  if (items.length === 0) return null;
+  const total = items.reduce((s, it) => s + it.value, 0) || 1;
+  const fmt = (v: number) => (currency ? `Rp ${formatCompact(v)}` : formatCompact(v));
+
+  const R = 44;
+  const C = 60;
+  const SW = 13;
+  const circ = 2 * Math.PI * R;
+  let acc = 0;
+  const arcs = items.map((it, i) => {
+    const frac = Math.max(it.value / total, 0.006);
+    const start = acc;
+    acc += frac;
+    return { ...it, frac, start, color: DONUT_COLORS[i % DONUT_COLORS.length] };
+  });
+
+  return (
+    <div className="donut-wrap">
+      <svg viewBox="0 0 120 120" className="donut" role="img" aria-label="Porsi per kategori">
+        {arcs.map((a) => (
+          <circle
+            key={a.label}
+            cx={C}
+            cy={C}
+            r={R}
+            fill="none"
+            stroke={a.color}
+            strokeWidth={SW}
+            strokeDasharray={`${a.frac * circ} ${circ}`}
+            strokeDashoffset={-a.start * circ}
+            transform="rotate(-90 60 60)"
+          />
+        ))}
+        <text className="donut-total" x={C} y={C - 3} textAnchor="middle">
+          Total
+        </text>
+        <text className="donut-value" x={C} y={C + 10} textAnchor="middle">
+          {fmt(total)}
+        </text>
+      </svg>
+      <ul className="donut-legend">
+        {arcs.map((a) => (
+          <li key={a.label}>
+            <span className="dot" style={{ background: a.color }} />
+            <span className="lb" title={a.label}>
+              {a.label}
+            </span>
+            <span className="pc num">{Math.round((a.value / total) * 100)}%</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- */
+/* Chart PNG export                                                   */
+/* ---------------------------------------------------------------- */
+
+/**
+ * Serializes the live chart SVG (styles inlined) and downloads it as a
+ * 2x-scale PNG with a white background. Purely client-side.
+ */
+export function exportChartPng(svgEl: SVGSVGElement, filename: string): void {
+  const vb = svgEl.viewBox.baseVal;
+  const W0 = vb && vb.width ? vb.width : 640;
+  const H0 = vb && vb.height ? vb.height : 252;
+
+  const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  // Intrinsic size — without it some browsers rasterize the SVG at 0x0.
+  clone.setAttribute("width", String(W0));
+  clone.setAttribute("height", String(H0));
+
+  // The page styles live in a <link>'d stylesheet — inline the chart's own
+  // rules so the serialized SVG renders identically on its own.
+  const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+  style.textContent = [
+    ".trend-grid line{stroke:#e4e8e4;stroke-width:1}",
+    ".trend-axis{fill:#96a19b;font-size:10.5px;font-family:system-ui,-apple-system,sans-serif}",
+    ".trend-line{fill:none;stroke:#16855c;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}",
+    ".trend-area{fill:url(#sdAreaFill)}",
+    ".trend-bar{fill:#16855c}",
+    ".trend-dot{fill:#ffffff;stroke:#16855c;stroke-width:2}",
+    ".trend-hit{fill:transparent}",
+  ].join("");
+  clone.insertBefore(style, clone.firstChild);
+
+  const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  bg.setAttribute("x", "0");
+  bg.setAttribute("y", "0");
+  bg.setAttribute("width", String(W0));
+  bg.setAttribute("height", String(H0));
+  bg.setAttribute("fill", "#ffffff");
+  clone.insertBefore(bg, style.nextSibling);
+
+  const xml = new XMLSerializer().serializeToString(clone);
+  const url = URL.createObjectURL(
+    new Blob([xml], { type: "image/svg+xml;charset=utf-8" }),
+  );
+
+  const img = new Image();
+  img.onload = () => {
+    const scale = 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = W0 * scale;
+    canvas.height = H0 * scale;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((b) => {
+        if (!b) return;
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(b);
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      }, "image/png");
+    }
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = () => URL.revokeObjectURL(url);
+  img.src = url;
+}
