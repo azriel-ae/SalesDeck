@@ -90,8 +90,8 @@ async function ensureUsersTable(): Promise<void> {
       username      text NOT NULL UNIQUE,
       password_hash text NOT NULL,
       role          text NOT NULL DEFAULT 'staff',
-      created_at    timestamptz NOT NULL DEFAULT now(),
-      last_login    timestamptz
+      created_at   timestamptz NOT NULL DEFAULT now(),
+      last_login   timestamptz
     )
   `);
   const { rows } = await db().query<{ count: string }>(
@@ -122,16 +122,19 @@ function ensure(): Promise<void> {
 // Auth
 // ---------------------------------------------------------------------------
 
-/** Env-account fallback (constant-time, as before). */
+/** Constant-time string compare that tolerates length mismatch —
+ *  timingSafeEqual throws on different lengths, which would turn every
+ *  wrong-length password into a 500 instead of a clean 401. */
+function envSafeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
+/** Env-account fallback. */
 function envVerify(username: string, password: string): boolean {
-  const okUser = timingSafeEqual(
-    Buffer.from(username.trim().toLowerCase()),
-    Buffer.from(dashboardUsername().toLowerCase()),
-  );
-  const okPass = timingSafeEqual(
-    Buffer.from(password),
-    Buffer.from(dashboardPassword()),
-  );
+  const okUser = envSafeEqual(username.trim().toLowerCase(), dashboardUsername().toLowerCase());
+  const okPass = envSafeEqual(password, dashboardPassword());
   return okUser && okPass;
 }
 
