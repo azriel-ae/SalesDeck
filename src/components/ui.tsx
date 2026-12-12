@@ -86,6 +86,7 @@ export function Stat({
   accent = false,
   small = false,
   delta,
+  tint,
 }: {
   k: string;
   value: ReactNode;
@@ -95,11 +96,13 @@ export function Stat({
   small?: boolean;
   /** Fractional change vs the previous month (0.12 = +12%); null = hidden. */
   delta?: number | null;
+  /** Icon bubble tint: g = emerald, b = info blue, w = amber. */
+  tint?: "g" | "b" | "w";
 }) {
   return (
     <div className={accent ? "stat accent" : "stat"}>
       <div className="k">
-        {icon && <span className="ico">{icon}</span>}
+        {icon && <span className={tint ? `ico t-${tint}` : "ico"}>{icon}</span>}
         {k}
       </div>
       <div className="v" style={small ? { fontSize: 17 } : undefined}>

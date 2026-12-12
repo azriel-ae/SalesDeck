@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CategoryBars, CategoryDonut, SalesChart, exportChartPng, type ChartMode } from "./charts";
 import { Banner, ConfirmDialog, EmptyState, LoadingGhost, Stat, useToast } from "./ui";
-import { IconChart, IconDownload, IconReceipt, IconRefresh, IconTable, IconWallet, IconArrowUp } from "./icons";
+import { IconChart, IconDownload, IconReceipt, IconRefresh, IconTrophy, IconWallet, IconArrowUp } from "./icons";
 import {
   aggregateByCategory,
   aggregateByDay,
@@ -30,6 +30,48 @@ const CHART_MODES: { key: ChartMode; label: string }[] = [
 ];
 
 const REFRESH_MS = 30_000;
+
+/** Mini tren di kartu hero — garis lembut, tanpa axis. */
+function Sparkline({ points }: { points: { label: string; value: number }[] }) {
+  if (points.length < 2) return null;
+  const W = 280;
+  const H = 64;
+  const PAD = 6;
+  const max = Math.max(...points.map((p) => p.value));
+  const min = Math.min(...points.map((p) => p.value));
+  const span = max - min || 1;
+  const x = (i: number) => PAD + (i * (W - 2 * PAD)) / (points.length - 1);
+  const y = (v: number) => H - PAD - ((v - min) / span) * (H - 2 * PAD);
+  const line = points
+    .map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`)
+    .join(" ");
+  const area = `${line} L${x(points.length - 1).toFixed(1)},${H - PAD} L${x(0).toFixed(1)},${H - PAD} Z`;
+  return (
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Tren penjualan">
+      <defs>
+        <linearGradient id="sdSparkFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#4fc08d" stopOpacity="0.25" />
+          <stop offset="100%" stopColor="#4fc08d" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill="url(#sdSparkFill)" />
+      <path
+        d={line}
+        fill="none"
+        stroke="#4fc08d"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle
+        cx={x(points.length - 1)}
+        cy={y(points[points.length - 1].value)}
+        r="3"
+        fill="#4fc08d"
+      />
+    </svg>
+  );
+}
 
 export default function DashboardView({
   role,
@@ -410,39 +452,59 @@ export default function DashboardView({
         </EmptyState>
       ) : (
         <>
-          {/* ----- stats ----- */}
-          <section className="stat-grid">
-            <Stat
-              k="Total penjualan"
-              accent
-              icon={<IconWallet size={15} />}
-              value={totalValue !== null ? fmtValue(totalValue) : "—"}
-              delta={momDelta}
-              note={month ? monthNote : info.valueKey ? `kolom ${info.valueKey}` : "kolom nilai tidak terdeteksi"}
-            />
-            <Stat
-              k="Transaksi"
-              icon={<IconReceipt size={15} />}
-              value={formatNumber(filteredRows.length)}
-              note={month ? `dari ${rows!.length} baris total` : "baris data terkirim"}
-            />
-            <Stat
-              k="Rata-rata"
-              icon={<IconChart size={15} />}
-              value={
-                totalValue !== null && filteredRows.length > 0
-                  ? fmtValue(totalValue / filteredRows.length)
-                  : "—"
-              }
-              note="per transaksi"
-            />
-            <Stat
-              k="Hari terbaik"
-              icon={<IconTable size={15} />}
-              small
-              value={bestDay ? formatDate(bestDay.label) : "—"}
-              note={bestDay ? fmtValue(bestDay.value) : "kolom tanggal tidak terdeteksi"}
-            />
+          {/* ----- hero band: total besar + 3 kartu ----- */}
+          <section className="hero-band">
+            <div className="hero-card">
+              <div className="hero-k">
+                <IconWallet size={14} /> Total penjualan
+              </div>
+              <div className="hero-v num">
+                {totalValue !== null ? fmtValue(totalValue) : "—"}
+              </div>
+              <div className="hero-meta">
+                {momDelta != null && Number.isFinite(momDelta) && (
+                  <span className={momDelta >= 0 ? "delta up" : "delta down"}>
+                    {momDelta >= 0 ? "▲" : "▼"} {Math.abs(Math.round(momDelta * 100))}% vs bulan lalu
+                  </span>
+                )}
+                <span className="hero-n">
+                  {month
+                    ? monthNote
+                    : info.valueKey
+                      ? `kolom ${info.valueKey}`
+                      : "kolom nilai tidak terdeteksi"}
+                </span>
+              </div>
+              {dayPoints.length > 1 && <Sparkline points={dayPoints} />}
+            </div>
+            <div className="hero-side">
+              <Stat
+                k="Transaksi"
+                tint="b"
+                icon={<IconReceipt size={15} />}
+                value={formatNumber(filteredRows.length)}
+                note={month ? `dari ${rows!.length} baris total` : "baris data terkirim"}
+              />
+              <Stat
+                k="Rata-rata"
+                tint="g"
+                icon={<IconChart size={15} />}
+                value={
+                  totalValue !== null && filteredRows.length > 0
+                    ? fmtValue(totalValue / filteredRows.length)
+                    : "—"
+                }
+                note="per transaksi"
+              />
+              <Stat
+                k="Hari terbaik"
+                tint="w"
+                icon={<IconTrophy size={15} />}
+                small
+                value={bestDay ? formatDate(bestDay.label) : "—"}
+                note={bestDay ? fmtValue(bestDay.value) : "kolom tanggal tidak terdeteksi"}
+              />
+            </div>
           </section>
 
           {/* ----- automatic insights ----- */}
