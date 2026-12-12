@@ -44,7 +44,7 @@ export default function AddProjectDialog({ onClose, onCreated }: Props) {
   return (
     <div className="overlay" onClick={busy ? undefined : onClose} role="presentation">
       <form className="dialog" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h2>Tambah proyek baru</h2>
+        <h2>Tambah project baru</h2>
         <p className="hint">
           Tulis id_project secara manual — harus sama persis dengan literal di SQL command
           di Drivebase, mis. <code>&apos;coratcoret&apos; AS id_project</code>.
