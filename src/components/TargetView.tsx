@@ -368,7 +368,7 @@ export default function TargetView({
                         : "tanpa target"}
                     </span>
                     {trend !== null && (
-                      <span className={`tg-chip ${trend >= 0 ? "ok" : "warn"}">
+                      <span className={`tg-chip ${trend >= 0 ? "ok" : "warn"}`}>
                         {trend >= 0 ? "▲ naik" : "▼ turun"} {Math.abs(Math.round(trend * 100))}% vs bulan lalu
                       </span>
                     )}
@@ -534,7 +534,7 @@ export default function TargetView({
                           <span className="tg-chip">belum ada target</span>
                         )}
                         {delta !== null && (
-                          <span className={`tg-trend ${delta >= 0 ? "up" : "down"}">
+                          <span className={`tg-trend ${delta >= 0 ? "up" : "down"}`}>
                             {delta >= 0 ? <IconArrowUp size={12} /> : <IconArrowDown size={12} />}
                             {Math.abs(Math.round(delta * 100))}%
                           </span>
