@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Banner, ConfirmDialog, EmptyState, LoadingGhost, useToast } from "./ui";
-import { IconDownload, IconRefresh, IconSearch, IconTrash } from "./icons";
+import { IconCopy, IconDownload, IconRefresh, IconSearch, IconTrash, IconX } from "./icons";
 import { exportCsv, exportXlsx } from "@/lib/export";
 import {
   analyzeRows,
   formatCell,
+  formatDate,
   formatDateTime,
+  formatNumber,
+  formatRupiah,
   monthLabel,
   monthOfRow,
   monthsOfRows,
+  sumOf,
+  toDate,
   toNumber,
 } from "@/lib/format";
 import type { SalesProject, SalesRow } from "@/lib/types";
@@ -18,6 +23,9 @@ import type { SalesProject, SalesRow } from "@/lib/types";
 const PAGE_SIZES = [25, 50, 100];
 
 const DONE_WORDS = ["lunas", "paid", "selesai", "done", "complete", "sukses", "berhasil"];
+
+/** Special sort key for the "received at" column (createdAt, not payload). */
+const RECEIVED_KEY = "__received";
 
 function StatusChip({ value }: { value: string }) {
   const v = value.trim().toLowerCase();
@@ -51,6 +59,12 @@ export default function TransaksiView({
   const [perPage, setPerPage] = useState(25);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmRow, setConfirmRow] = useState<SalesRow | null>(null);
+
+  // new feature state
+  const [sort, setSort] = useState<{ col: string; dir: "asc" | "desc" } | null>(null);
+  const [detailRow, setDetailRow] = useState<SalesRow | null>(null);
+
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const isAdmin = role === "admin";
 
@@ -95,6 +109,21 @@ export default function TransaksiView({
     if (initialProject) loadRows(initialProject);
   }, [initialProject, loadRows]);
 
+  // "/" focuses the search box (unless already typing in a field)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement | null;
+      const inField =
+        t?.tagName === "INPUT" || t?.tagName === "SELECT" || t?.tagName === "TEXTAREA";
+      if (e.key === "/" && !inField) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const info = useMemo(
     () => analyzeRows((rows ?? []).map((r) => r.payload)),
     [rows],
@@ -136,9 +165,73 @@ export default function TransaksiView({
     return out;
   }, [rows, month, search, info.dateKey]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / perPage));
+  // apply column sorting before pagination
+  const sorted = useMemo(() => {
+    if (!sort) return filtered;
+    const out = [...filtered];
+    const col = sort.col;
+    const isNumeric = numericCols.has(col) && col !== info.dateKey;
+    out.sort((a, b) => {
+      let cmp = 0;
+      if (col === RECEIVED_KEY) {
+        cmp =
+          (toDate(a.createdAt)?.getTime() ?? 0) -
+          (toDate(b.createdAt)?.getTime() ?? 0);
+      } else if (isNumeric) {
+        cmp =
+          (toNumber(a.payload[col]) ?? -Infinity) -
+          (toNumber(b.payload[col]) ?? -Infinity);
+      } else if (col === info.dateKey) {
+        cmp =
+          (toDate(a.payload[col])?.getTime() ?? -Infinity) -
+          (toDate(b.payload[col])?.getTime() ?? -Infinity);
+      } else {
+        cmp = String(a.payload[col] ?? "").localeCompare(
+          String(b.payload[col] ?? ""),
+          "id",
+        );
+      }
+      return sort.dir === "asc" ? cmp : -cmp;
+    });
+    return out;
+  }, [filtered, sort, numericCols, info.dateKey]);
+
+  // ----- ringkasan transaksi -----
+  const summary = useMemo(() => {
+    if (filtered.length === 0) return null;
+    const payloads = filtered.map((r) => r.payload);
+    const total = info.valueKey ? sumOf(payloads, info.valueKey) : null;
+    const avg = total !== null ? total / filtered.length : null;
+    let range: [Date, Date] | null = null;
+    if (info.dateKey) {
+      let min: Date | null = null;
+      let max: Date | null = null;
+      for (const p of payloads) {
+        const d = toDate(p[info.dateKey!]);
+        if (!d) continue;
+        if (!min || d < min) min = d;
+        if (!max || d > max) max = d;
+      }
+      if (min && max) range = [min, max];
+    }
+    return { count: filtered.length, total, avg, range };
+  }, [filtered, info]);
+
+  const pageCount = Math.max(1, Math.ceil(sorted.length / perPage));
   const safePage = Math.min(page, pageCount);
-  const pageRows = filtered.slice((safePage - 1) * perPage, safePage * perPage);
+  const pageRows = sorted.slice((safePage - 1) * perPage, safePage * perPage);
+
+  const fmtValue = (v: number) =>
+    info.valueIsCurrency ? formatRupiah(v) : formatNumber(v);
+
+  function toggleSort(col: string) {
+    setSort((s) => {
+      if (s?.col !== col) return { col, dir: "desc" };
+      if (s.dir === "desc") return { col, dir: "asc" };
+      return null;
+    });
+    setPage(1);
+  }
 
   const exportOpts = {
     project: selected,
@@ -169,6 +262,15 @@ export default function TransaksiView({
     }
   }
 
+  async function copyJson(row: SalesRow) {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(row.payload, null, 2));
+      show("JSON baris disalin ke clipboard");
+    } catch {
+      show("Gagal menyalin — coba lagi", true);
+    }
+  }
+
   function doExport(kind: "xlsx" | "csv") {
     if (filtered.length === 0) return;
     try {
@@ -180,14 +282,17 @@ export default function TransaksiView({
     }
   }
 
+  const sortInd = (col: string) =>
+    sort?.col === col ? (sort.dir === "asc" ? "↑" : "↓") : "";
+
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Detail Transaksi</h1>
           <p className="sub">
-            Semua transaksi penjualan yang diterima SalesDeck, lengkap dengan pencarian,
-            filter bulan, dan export ke Excel/CSV.
+            Semua transaksi penjualan yang diterima SalesDeck — sortir kolom, klik baris
+            untuk detail, dan export ke Excel/CSV.
           </p>
         </div>
         <div className="actions">
@@ -266,8 +371,9 @@ export default function TransaksiView({
                 style={{ position: "absolute", left: 11, top: 10, color: "var(--ink-faint)" }}
               />
               <input
+                ref={searchRef}
                 type="text"
-                placeholder="Cari di semua kolom…"
+                placeholder="Cari di semua kolom… (tekan /)"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -283,6 +389,40 @@ export default function TransaksiView({
           </div>
         )}
       </div>
+
+      {/* ----- ringkasan transaksi ----- */}
+      {summary && (
+        <section className="sum-strip" style={{ marginBottom: 14 }}>
+          <div className="sum-item">
+            <span className="k">Baris tampil</span>
+            <b className="v num">{formatNumber(summary.count)}</b>
+            <span className="n">dari {rows!.length} baris total</span>
+          </div>
+          {summary.total !== null && (
+            <div className="sum-item accent">
+              <span className="k">Total nilai</span>
+              <b className="v num">{fmtValue(summary.total)}</b>
+              <span className="n">kolom {info.valueKey}</span>
+            </div>
+          )}
+          {summary.avg !== null && (
+            <div className="sum-item">
+              <span className="k">Rata-rata</span>
+              <b className="v num">{fmtValue(summary.avg)}</b>
+              <span className="n">per transaksi</span>
+            </div>
+          )}
+          {summary.range && (
+            <div className="sum-item">
+              <span className="k">Rentang tanggal</span>
+              <b className="v">
+                {formatDate(summary.range[0])} – {formatDate(summary.range[1])}
+              </b>
+              <span className="n">kolom {info.dateKey}</span>
+            </div>
+          )}
+        </section>
+      )}
 
       {!selected ? (
         <EmptyState title="Pilih project dulu">
@@ -305,17 +445,40 @@ export default function TransaksiView({
                     <th
                       key={c}
                       style={numericCols.has(c) ? { textAlign: "right" } : undefined}
+                      aria-sort={
+                        sort?.col === c
+                          ? sort.dir === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : undefined
+                      }
                     >
-                      {c}
+                      <button
+                        className={sort?.col === c ? "th-sort sorted" : "th-sort"}
+                        onClick={() => toggleSort(c)}
+                        title="Klik untuk sortir"
+                      >
+                        {c}
+                        <span className="sort-ind">{sortInd(c) || "↕"}</span>
+                      </button>
                     </th>
                   ))}
-                  <th>Diterima</th>
+                  <th>
+                    <button
+                      className={sort?.col === RECEIVED_KEY ? "th-sort sorted" : "th-sort"}
+                      onClick={() => toggleSort(RECEIVED_KEY)}
+                      title="Klik untuk sortir"
+                    >
+                      Diterima
+                      <span className="sort-ind">{sortInd(RECEIVED_KEY) || "↕"}</span>
+                    </button>
+                  </th>
                   {isAdmin && <th aria-label="aksi" />}
                 </tr>
               </thead>
               <tbody>
                 {pageRows.map((row) => (
-                  <tr key={row.id}>
+                  <tr key={row.id} className="row-click" onClick={() => setDetailRow(row)}>
                     {info.columns.map((c) => (
                       <td
                         key={c}
@@ -337,7 +500,10 @@ export default function TransaksiView({
                         <button
                           className="row-del"
                           title="Hapus baris ini dari SalesDeck"
-                          onClick={() => setConfirmRow(row)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmRow(row);
+                          }}
                           disabled={busyId !== null}
                         >
                           {busyId === row.id ? "…" : <IconTrash size={15} />}
@@ -358,7 +524,7 @@ export default function TransaksiView({
           </div>
           <div className="table-foot">
             <span className="num">
-              Halaman {safePage} dari {pageCount} · {filtered.length} baris
+              Halaman {safePage} dari {pageCount} · {sorted.length} baris
             </span>
             <div className="pager">
               <select
@@ -397,6 +563,53 @@ export default function TransaksiView({
           onConfirm={() => handleDeleteRow(confirmRow)}
           onClose={() => busyId !== confirmRow.id && setConfirmRow(null)}
         />
+      )}
+
+      {/* ----- detail dialog ----- */}
+      {detailRow && (
+        <div className="overlay" onClick={() => setDetailRow(null)} role="presentation">
+          <div
+            className="dialog"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: "min(600px, 100%)" }}
+          >
+            <div className="card-head" style={{ marginBottom: 14 }}>
+              <div>
+                <h2>Detail transaksi</h2>
+                <span className="sub">diterima {formatDateTime(detailRow.createdAt)}</span>
+              </div>
+              <button
+                className="iconbtn"
+                onClick={() => setDetailRow(null)}
+                aria-label="Tutup"
+              >
+                <IconX size={16} />
+              </button>
+            </div>
+            <div className="table-scroll" style={{ maxHeight: 380, border: "1px solid var(--line)", borderRadius: 10 }}>
+              <table>
+                <tbody>
+                  {info.columns.map((c) => (
+                    <tr key={c}>
+                      <td className="muted" style={{ whiteSpace: "nowrap", width: "34%" }}>
+                        {c}
+                      </td>
+                      <td>{formatCell(detailRow.payload[c])}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="dialog-actions">
+              <button className="btn btn-ghost" onClick={() => copyJson(detailRow)}>
+                <IconCopy size={15} /> Salin JSON
+              </button>
+              <button className="btn btn-primary" onClick={() => setDetailRow(null)}>
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {toast && node}
