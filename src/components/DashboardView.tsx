@@ -1,21 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CategoryBars, SalesChart, type ChartMode } from "./charts";
+import { CategoryBars, CategoryDonut, SalesChart, exportChartPng, type ChartMode } from "./charts";
 import { Banner, ConfirmDialog, EmptyState, LoadingGhost, Stat, useToast } from "./ui";
-import { IconChart, IconReceipt, IconRefresh, IconTable, IconWallet } from "./icons";
+import { IconChart, IconDownload, IconReceipt, IconRefresh, IconTable, IconWallet, IconArrowUp } from "./icons";
 import {
   aggregateByCategory,
   aggregateByDay,
   analyzeRows,
   formatDate,
+  formatDateTime,
   formatNumber,
   formatRupiah,
   monthLabel,
+  monthOf,
   monthOfRow,
   monthsOfRows,
+  prevMonthKey,
   sumOf,
+  toNumber,
 } from "@/lib/format";
 import type { SalesProject, SalesRow } from "@/lib/types";
 
@@ -24,6 +28,8 @@ const CHART_MODES: { key: ChartMode; label: string }[] = [
   { key: "area", label: "Area" },
   { key: "bar", label: "Batang" },
 ];
+
+const REFRESH_MS = 30_000;
 
 export default function DashboardView({
   role,
@@ -42,6 +48,7 @@ export default function DashboardView({
   const [rows, setRows] = useState<SalesRow[] | null>(null);
   const [activeProject, setActiveProject] = useState<string | null>(null);
   const [loadingRows, setLoadingRows] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const [month, setMonth] = useState("");
   const [chartMode, setChartMode] = useState<ChartMode>("area");
@@ -49,7 +56,12 @@ export default function DashboardView({
   const [confirmMonth, setConfirmMonth] = useState<string | null>(null);
   const [deletingMonth, setDeletingMonth] = useState(false);
 
+  // new feature state
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [recentMode, setRecentMode] = useState<"baru" | "besar">("baru");
+
   const isAdmin = role === "admin";
+  const loadingRef = useRef(false);
 
   const loadProjects = useCallback(async () => {
     setLoadingProjects(true);
@@ -72,8 +84,10 @@ export default function DashboardView({
     }
   }, []);
 
-  const loadRows = useCallback(async (project: string) => {
-    setLoadingRows(true);
+  const loadRows = useCallback(async (project: string, silent = false) => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    setLoadingRows(!silent);
     try {
       const res = await fetch(`/api/sales?project=${encodeURIComponent(project)}`);
       const body = (await res.json().catch(() => null)) as
@@ -85,11 +99,13 @@ export default function DashboardView({
       }
       setRows(body?.rows ?? []);
       setActiveProject(project);
-      setMonth("");
+      if (!silent) setMonth("");
       setBanner(null);
+      setLastUpdated(new Date());
     } catch {
       setBanner("Koneksi bermasalah — coba lagi");
     } finally {
+      loadingRef.current = false;
       setLoadingRows(false);
     }
   }, []);
@@ -101,6 +117,15 @@ export default function DashboardView({
   useEffect(() => {
     if (initialProject) loadRows(initialProject);
   }, [initialProject, loadRows]);
+
+  // auto-refresh: silently re-fetch every 30s while the toggle is on
+  useEffect(() => {
+    if (!autoRefresh || !activeProject) return;
+    const id = setInterval(() => {
+      if (!loadingRef.current) loadRows(activeProject, true);
+    }, REFRESH_MS);
+    return () => clearInterval(id);
+  }, [autoRefresh, activeProject, loadRows]);
 
   // ----- analysis over the month-filtered rows -----
   const info = useMemo(
@@ -134,7 +159,68 @@ export default function DashboardView({
   const fmtValue = (v: number) =>
     info.valueIsCurrency ? formatRupiah(v) : formatNumber(v);
 
+  // ----- MoM growth: selected month vs previous (or newest month vs its previous) -----
+  const momDelta = useMemo(() => {
+    if (totalValue === null || !info.valueKey || !rows || rows.length === 0) return null;
+    let curKey = month;
+    let curRows = filteredRows;
+    if (!curKey) {
+      if (months.length === 0) return null;
+      curKey = months[0]; // newest month present
+      curRows = rows.filter((r) => monthOfRow(r, info.dateKey) === curKey);
+    }
+    const prevKey = prevMonthKey(curKey);
+    if (!prevKey) return null;
+    const prevRows = rows.filter((r) => monthOfRow(r, info.dateKey) === prevKey);
+    const prevTotal = sumOf(prevRows.map((r) => r.payload), info.valueKey);
+    if (prevTotal === null || prevTotal === 0 || curRows.length === 0) return null;
+    const curTotal = sumOf(curRows.map((r) => r.payload), info.valueKey) ?? 0;
+    return (curTotal - prevTotal) / prevTotal;
+  }, [rows, month, filteredRows, months, info, totalValue]);
+
+  // ----- quick month chips -----
+  const thisMonth = monthOf(new Date());
+  const lastMonth = prevMonthKey(thisMonth);
+  const quickChips = [
+    { label: "Semua", value: "" },
+    { label: "Bulan ini", value: thisMonth },
+    { label: "Bulan lalu", value: lastMonth },
+  ];
+
   const showData = rows !== null && rows.length > 0;
+
+  // ----- automatic insights -----
+  const insights = useMemo(() => {
+    if (!showData) return [];
+    const list: { text: string }[] = [];
+    if (catPoints.length > 0 && totalValue && totalValue > 0) {
+      const top = catPoints[0];
+      const share = Math.round((top.value / totalValue) * 100);
+      list.push({ text: `Kategori teratas ${top.label} — ${share}% dari total` });
+    }
+    if (info.valueKey && filteredRows.length > 0) {
+      let best: number | null = null;
+      let bestLabel = "";
+      for (const r of filteredRows) {
+        const v = toNumber(r.payload[info.valueKey!]);
+        if (v !== null && (best === null || v > best)) {
+          best = v;
+          bestLabel = info.categoryKey ? String(r.payload[info.categoryKey] ?? "") : "";
+        }
+      }
+      if (best !== null) {
+        list.push({
+          text: `Transaksi terbesar ${fmtValue(best)}${bestLabel ? ` — ${bestLabel}` : ""}`,
+        });
+      }
+    }
+    if (dayPoints.length > 1 && totalValue) {
+      list.push({ text: `Rata-rata harian ${fmtValue(totalValue / dayPoints.length)}` });
+    }
+    return list.slice(0, 4);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catPoints, totalValue, filteredRows, dayPoints, info, info.valueIsCurrency, showData]);
+
   const monthNote = month ? monthLabel(month) : "Semua bulan";
 
   async function handleDeleteMonth() {
@@ -165,13 +251,33 @@ export default function DashboardView({
     }
   }
 
+  // recent / biggest transactions for the bottom table
   const recent = useMemo(() => {
     if (!filteredRows.length) return [];
+    if (recentMode === "besar" && info.valueKey) {
+      const sorted = [...filteredRows].sort(
+        (a, b) =>
+          (toNumber(b.payload[info.valueKey!]) ?? 0) -
+          (toNumber(a.payload[info.valueKey!]) ?? 0),
+      );
+      return sorted.slice(0, 5);
+    }
     const sorted = [...filteredRows].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
     return sorted.slice(0, 5);
-  }, [filteredRows]);
+  }, [filteredRows, recentMode, info.valueKey]);
+
+  function handleChartPng() {
+    const svg = document.querySelector<SVGSVGElement>(".chart-box .trend");
+    if (!svg) return;
+    try {
+      exportChartPng(svg, `grafik-${activeProject ?? "penjualan"}-${month || "semua"}.png`);
+      show("Grafik disimpan sebagai PNG");
+    } catch {
+      show("Gagal menyimpan grafik — coba lagi", true);
+    }
+  }
 
   return (
     <>
@@ -183,6 +289,21 @@ export default function DashboardView({
           </p>
         </div>
         <div className="actions">
+          {activeProject && (
+            <button
+              className={autoRefresh ? "live-chip on" : "live-chip"}
+              onClick={() => setAutoRefresh((v) => !v)}
+              title={`Muat ulang data otomatis tiap ${REFRESH_MS / 1000} detik`}
+            >
+              <span className="live-dot" />
+              {autoRefresh ? "Realtime aktif" : "Realtime"}
+            </button>
+          )}
+          {lastUpdated && (
+            <span className="chip" title="Waktu data terakhir dimuat">
+              Diperbarui {formatDateTime(lastUpdated)}
+            </span>
+          )}
           <button
             className="iconbtn"
             title="Muat ulang project"
@@ -249,6 +370,22 @@ export default function DashboardView({
             </button>
           )}
         </div>
+        {showData && (
+          <div className="quick-chips" style={{ marginTop: 14 }}>
+            {quickChips.map((q) => (
+              <button
+                key={q.value}
+                className={month === q.value ? "qc on" : "qc"}
+                onClick={() => setMonth(q.value)}
+              >
+                {q.label}
+              </button>
+            ))}
+            <span className="hint" style={{ marginLeft: "auto", alignSelf: "center" }}>
+              {filteredRows.length} baris · {monthNote}
+            </span>
+          </div>
+        )}
       </div>
 
       {!projectsLoaded && loadingProjects ? (
@@ -280,6 +417,7 @@ export default function DashboardView({
               accent
               icon={<IconWallet size={15} />}
               value={totalValue !== null ? fmtValue(totalValue) : "—"}
+              delta={momDelta}
               note={month ? monthNote : info.valueKey ? `kolom ${info.valueKey}` : "kolom nilai tidak terdeteksi"}
             />
             <Stat
@@ -307,6 +445,18 @@ export default function DashboardView({
             />
           </section>
 
+          {/* ----- automatic insights ----- */}
+          {insights.length > 0 && (
+            <section className="insight-strip">
+              {insights.map((ins) => (
+                <span key={ins.text} className="ins-chip">
+                  <IconArrowUp size={13} />
+                  {ins.text}
+                </span>
+              ))}
+            </section>
+          )}
+
           {/* ----- chart + kategori ----- */}
           <section className="chart-grid">
             <div className="card">
@@ -319,16 +469,26 @@ export default function DashboardView({
                       : "butuh kolom tanggal"}
                   </span>
                 </div>
-                <div className="seg" role="tablist" aria-label="Tipe grafik">
-                  {CHART_MODES.map((m) => (
-                    <button
-                      key={m.key}
-                      className={chartMode === m.key ? "on" : ""}
-                      onClick={() => setChartMode(m.key)}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <div className="seg" role="tablist" aria-label="Tipe grafik">
+                    {CHART_MODES.map((m) => (
+                      <button
+                        key={m.key}
+                        className={chartMode === m.key ? "on" : ""}
+                        onClick={() => setChartMode(m.key)}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    className="iconbtn"
+                    title="Simpan grafik sebagai PNG"
+                    onClick={handleChartPng}
+                    disabled={dayPoints.length === 0}
+                  >
+                    <IconDownload size={15} />
+                  </button>
                 </div>
               </div>
               {dayPoints.length > 0 ? (
@@ -347,13 +507,16 @@ export default function DashboardView({
                   <h2>Rincian per kategori</h2>
                   <span className="sub">
                     {catPoints.length > 0
-                      ? `per ${info.categoryKey} · top ${catPoints.length}`
+                      ? `per ${info.categoryKey} · porsi & nilai`
                       : "butuh kolom kategori"}
                   </span>
                 </div>
               </div>
               {catPoints.length > 0 ? (
-                <CategoryBars items={catPoints} currency={info.valueIsCurrency} />
+                <div className="cat-flex">
+                  <CategoryDonut items={catPoints} currency={info.valueIsCurrency} />
+                  <CategoryBars items={catPoints} currency={info.valueIsCurrency} />
+                </div>
               ) : (
                 <p className="chart-note">
                   Data tidak punya kolom kategori (mis. pelanggan, produk, status).
@@ -362,7 +525,7 @@ export default function DashboardView({
             </div>
           </section>
 
-          {/* ----- transaksi terbaru ----- */}
+          {/* ----- transaksi terbaru / terbesar ----- */}
           <section className="table-card">
             <div className="table-head">
               <div>
@@ -372,6 +535,22 @@ export default function DashboardView({
                 </span>
               </div>
               <div className="tools">
+                {info.valueKey && (
+                  <div className="seg" role="tablist" aria-label="Urutan transaksi">
+                    <button
+                      className={recentMode === "baru" ? "on" : ""}
+                      onClick={() => setRecentMode("baru")}
+                    >
+                      Terbaru
+                    </button>
+                    <button
+                      className={recentMode === "besar" ? "on" : ""}
+                      onClick={() => setRecentMode("besar")}
+                    >
+                      Terbesar
+                    </button>
+                  </div>
+                )}
                 <Link href={`/transaksi?project=${encodeURIComponent(activeProject)}`} className="btn btn-ghost btn-small">
                   Lihat semua transaksi
                 </Link>
