@@ -299,7 +299,7 @@ export default function PelangganView({
               k="Repeat customer"
               icon={<IconRefresh size={15} />}
               value={repeatRate !== null ? `${repeatRate}%` : "—"}
-              note={`${repeat} dari ${customers.length} belanja lebih dari sekali"}
+              note={`${repeat} dari ${customers.length} belanja lebih dari sekali`}
             />
             <Stat
               k="Rata-rata per transaksi"
