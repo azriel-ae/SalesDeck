@@ -176,6 +176,14 @@ export function monthOf(date: Date): string {
   return monthKeyFmt.format(date);
 }
 
+/** "2026-11" → "2026-10" — the key of the month before it. */
+export function prevMonthKey(m: string): string {
+  const mm = /^(\d{4})-(\d{2})$/.exec(m);
+  if (!mm) return "";
+  const d = new Date(Number(mm[1]), Number(mm[2]) - 2, 1, 12);
+  return monthOf(d);
+}
+
 /** "YYYY-MM" of a row — payload date column first, received-at as fallback. */
 export function monthOfRow(row: { payload?: Record<string, unknown>; createdAt: string }, dateKey: string | null): string {
   if (dateKey) {

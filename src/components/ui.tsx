@@ -85,6 +85,7 @@ export function Stat({
   icon,
   accent = false,
   small = false,
+  delta,
 }: {
   k: string;
   value: ReactNode;
@@ -92,6 +93,8 @@ export function Stat({
   icon?: ReactNode;
   accent?: boolean;
   small?: boolean;
+  /** Fractional change vs the previous month (0.12 = +12%); null = hidden. */
+  delta?: number | null;
 }) {
   return (
     <div className={accent ? "stat accent" : "stat"}>
@@ -102,6 +105,11 @@ export function Stat({
       <div className="v" style={small ? { fontSize: 17 } : undefined}>
         {value}
       </div>
+      {delta != null && Number.isFinite(delta) && (
+        <span className={delta >= 0 ? "delta up" : "delta down"}>
+          {delta >= 0 ? "▲" : "▼"} {Math.abs(Math.round(delta * 100))}% vs bulan lalu
+        </span>
+      )}
       {note != null && <div className="n">{note}</div>}
     </div>
   );
