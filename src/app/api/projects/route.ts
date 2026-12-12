@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/session";
+import { requireAdmin, requireUser } from "@/lib/api-guard";
 import { DrivebaseError, drivebase } from "@/lib/drivebase";
 
 export const runtime = "nodejs";
@@ -8,10 +8,8 @@ const ID_PROJECT_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 /** GET → project list with live row counts (proxy to Drivebase). */
 export async function GET() {
-  const user = await getSessionUser();
-  if (!user) {
-    return NextResponse.json({ error: "Silakan masuk dulu" }, { status: 401 });
-  }
+  const guard = await requireUser();
+  if (guard instanceof NextResponse) return guard;
   try {
     const { projects } = await drivebase.listProjects();
     return NextResponse.json({ projects });
@@ -30,10 +28,8 @@ export async function GET() {
  * ('coratcoret' AS id_project) — that shared key keeps data per project.
  */
 export async function POST(request: Request) {
-  const user = await getSessionUser();
-  if (!user) {
-    return NextResponse.json({ error: "Silakan masuk dulu" }, { status: 401 });
-  }
+  const guard = await requireAdmin();
+  if (guard instanceof NextResponse) return guard;
   const body = (await request.json().catch(() => null)) as
     | { idProject?: unknown; name?: unknown }
     | null;

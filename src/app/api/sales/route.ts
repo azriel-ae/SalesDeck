@@ -1,24 +1,16 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/session";
+import { requireAdmin, requireUser } from "@/lib/api-guard";
 import { DrivebaseError, drivebase } from "@/lib/drivebase";
 
 export const runtime = "nodejs";
-
-async function requireUser(): Promise<NextResponse | null> {
-  const user = await getSessionUser();
-  if (!user) {
-    return NextResponse.json({ error: "Silakan masuk dulu" }, { status: 401 });
-  }
-  return null;
-}
 
 /**
  * GET ?project=coratcoret → the project's active rows, straight from
  * Drivebase. SalesDeck never stores them locally.
  */
 export async function GET(request: Request) {
-  const denied = await requireUser();
-  if (denied) return denied;
+  const guard = await requireUser();
+  if (guard instanceof NextResponse) return guard;
 
   const project = new URL(request.url).searchParams.get("project") ?? "";
   if (!project.trim()) {
@@ -42,8 +34,8 @@ export async function GET(request: Request) {
  * Drivebase's own tables changes, and a re-send restores the rows.
  */
 export async function DELETE(request: Request) {
-  const denied = await requireUser();
-  if (denied) return denied;
+  const guard = await requireAdmin();
+  if (guard instanceof NextResponse) return guard;
 
   const params = new URL(request.url).searchParams;
   const id = params.get("id");
