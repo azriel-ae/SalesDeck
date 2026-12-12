@@ -32,8 +32,12 @@ export function errorResponse(error: unknown, fallback: string, status = 500): N
     typeof error === "object" && error !== null && "status" in error && typeof (error as { status: unknown }).status === "number"
       ? (error as { status: number }).status
       : status;
-  return NextResponse.json(
-    { error: error instanceof Error ? error.message : fallback },
-    { status: statusFromError },
-  );
+  let message = error instanceof Error ? error.message : fallback;
+  // DATABASE_URL tidak bisa dihubungi → beri petunjuk yang bisa langsung
+  // ditindaklanjuti, bukan cuma pesan teknis pg ("getaddrinfo ENOTFOUND …").
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|password authentication/i.test(message)) {
+    message +=
+      " — DATABASE_URL tidak valid/bisa dihubungi. Salin ulang connection string lengkap dari Drivebase, tempel di Vercel (Settings → Environment Variables → DATABASE_URL), lalu Redeploy.";
+  }
+  return NextResponse.json({ error: message }, { status: statusFromError });
 }
