@@ -1,10 +1,20 @@
 import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-jakarta",
+});
+
 export const metadata: Metadata = {
-  title: "SalesDeck — Pantau penjualan",
+  title: {
+    default: "SalesDeck — Pantau penjualan",
+    template: "%s · SalesDeck",
+  },
   description:
-    "Dashboard penerimaan data penjualan dari Drivebase command: grafik total penjualan, detail per transaksi, per project.",
+    "Dashboard penerimaan data penjualan dari Drivebase: grafik tren, detail transaksi, export Excel/CSV, dan multi-akun.",
 };
 
 export const viewport: Viewport = {
@@ -14,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id">
+    <html lang="id" className={jakarta.variable}>
       <body>{children}</body>
     </html>
   );
