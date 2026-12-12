@@ -13,3 +13,14 @@ export interface SalesRow {
   payload: Record<string, unknown>;
   createdAt: string;
 }
+
+/** Public shape of an account (never carries the password/hash). */
+export interface AccountUser {
+  id: string;
+  username: string;
+  role: "admin" | "staff";
+  createdAt: string;
+  lastLogin: string | null;
+}
+
+export type UsersMode = "db" | "env";

@@ -3,17 +3,22 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
 /**
- * SalesDeck's own login. The dashboard has no database of its own —
- * credentials come from env vars and the session is a short HMAC-signed
- * cookie, so nothing is persisted anywhere.
+ * SalesDeck's own login. The session is a short HMAC-signed cookie —
+ * nothing about the user is persisted in the cookie itself.
  *
- * - SALESDECK_USERNAME / SALESDECK_PASSWORD override the defaults; the
- *   defaults keep a fresh deployment usable out of the box.
- * - The cookie is httpOnly + SameSite=Lax and signed with
- *   SALESDECK_SECRET; the password itself never reaches the client.
+ * Accounts come from two places (see lib/users.ts):
+ * - DATABASE_URL set  → users live in the `sd_users` table (roles included)
+ * - DATABASE_URL unset → single env account (SALESDECK_USERNAME/PASSWORD)
  */
 
 export const SESSION_COOKIE = "sd_session";
+
+export type Role = "admin" | "staff";
+
+export interface SessionUser {
+  username: string;
+  role: Role;
+}
 
 const DEFAULT_USERNAME = "admin";
 const DEFAULT_PASSWORD = "salesdeck123";
@@ -41,23 +46,16 @@ function equalConstTime(a: string, b: string): boolean {
   return a.length === b.length && timingSafeEqual(bufA, bufB);
 }
 
-/** Constant-time credential check. */
-export function verifyCredentials(username: string, password: string): boolean {
-  const okUser = equalConstTime(username.trim().toLowerCase(), dashboardUsername().toLowerCase());
-  const okPass = equalConstTime(password, dashboardPassword());
-  return okUser && okPass;
-}
-
-/** "<payload>.<hmac>" where payload is username|expiry, base64url-wrapped. */
-export function createSessionToken(username: string): string {
+/** "<payload>.<hmac>" where payload is username|role|expiry, base64url-wrapped. */
+export function createSessionToken(user: SessionUser): string {
   const expires = Date.now() + SESSION_TTL_MS;
-  const payload = `${username}|${expires}`;
+  const payload = `${user.username}|${user.role}|${expires}`;
   const encoded = Buffer.from(payload).toString("base64url");
   return `${encoded}.${hmac(payload)}`;
 }
 
-/** Returns the signed-in username, or null when absent/tampered/expired. */
-export function verifySessionToken(token: string | undefined | null): string | null {
+/** Returns the signed-in user, or null when absent/tampered/expired. */
+export function verifySessionToken(token: string | undefined | null): SessionUser | null {
   if (!token) return null;
   const dot = token.lastIndexOf(".");
   if (dot <= 0) return null;
@@ -70,16 +68,17 @@ export function verifySessionToken(token: string | undefined | null): string | n
     return null;
   }
   if (!equalConstTime(sig, hmac(payload))) return null;
-  const sep = payload.lastIndexOf("|");
-  if (sep <= 0) return null;
-  const username = payload.slice(0, sep);
-  const expires = Number(payload.slice(sep + 1));
+  const parts = payload.split("|");
+  if (parts.length !== 3) return null;
+  const [username, role, expiresRaw] = parts;
+  const expires = Number(expiresRaw);
+  const safeRole: Role = role === "admin" ? "admin" : "staff";
   if (!username || !Number.isFinite(expires) || Date.now() > expires) return null;
-  return username;
+  return { username, role: safeRole };
 }
 
 /** Reads the session from the request cookies (server components/routes). */
-export async function getSessionUser(): Promise<string | null> {
+export async function getSessionUser(): Promise<SessionUser | null> {
   const store = await cookies();
   return verifySessionToken(store.get(SESSION_COOKIE)?.value);
 }
