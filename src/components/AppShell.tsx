@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import Logo from "./Logo";
 import {
   IconChart,
+  IconContact,
   IconCog,
   IconFolder,
   IconGrid,
@@ -35,12 +36,13 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/", label: "Dashboard", icon: IconGrid },
       { href: "/transaksi", label: "Detail Transaksi", icon: IconReceipt },
-      { href: "/proyek", label: "Proyek", icon: IconFolder },
+      { href: "/project", label: "Project", icon: IconFolder },
     ],
   },
   {
     label: "Analitik",
     items: [
+      { href: "/pelanggan", label: "Pelanggan", icon: IconContact },
       { href: "/laporan", label: "Laporan Bulanan", icon: IconChart },
       { href: "/target", label: "Target Penjualan", icon: IconTarget },
     ],
@@ -57,7 +59,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 const TITLES: Record<string, string> = {
   "/": "Dashboard",
   "/transaksi": "Detail Transaksi",
-  "/proyek": "Proyek",
+  "/project": "Project",
+  "/pelanggan": "Pelanggan",
   "/laporan": "Laporan Bulanan",
   "/target": "Target Penjualan",
   "/akun": "Kelola Akun",

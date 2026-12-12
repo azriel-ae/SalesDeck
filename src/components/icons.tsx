@@ -173,3 +173,10 @@ export const IconTrophy = (p: P) =>
     <path d="M7 5.5H4.5v1.8a3 3 0 0 0 3 3M17 5.5h2.5v1.8a3 3 0 0 1-3 3" />
     <path d="M12 15v3.5M8.5 20.5h7" />
   </> });
+
+export const IconContact = (p: P) =>
+  base({ ...p, children: <>
+    <circle cx="12" cy="12" r="8.6" />
+    <circle cx="12" cy="9.5" r="2.9" />
+    <path d="M6.8 17.4c.9-2.6 2.9-4 5.2-4s4.3 1.4 5.2 4" />
+  </> });
