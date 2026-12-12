@@ -90,8 +90,8 @@ async function ensureUsersTable(): Promise<void> {
       username      text NOT NULL UNIQUE,
       password_hash text NOT NULL,
       role          text NOT NULL DEFAULT 'staff',
-      created_at   timestamptz NOT NULL DEFAULT now(),
-      last_login   timestamptz
+      created_at    timestamptz NOT NULL DEFAULT now(),
+      last_login    timestamptz
     )
   `);
   const { rows } = await db().query<{ count: string }>(
