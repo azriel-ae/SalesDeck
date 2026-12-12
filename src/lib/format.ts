@@ -38,9 +38,13 @@ export function toNumber(value: unknown): number | null {
 export function toDate(value: unknown): Date | null {
   if (typeof value !== "string") return null;
   const s = value.trim();
-  if (!s) return null;
+  if (!s || !/\d/.test(s)) return null;
   const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : d;
+  if (Number.isNaN(d.getTime())) return null;
+  // Reject V8's wild guesses: "INV-202611" parses as year-202611.
+  const y = d.getFullYear();
+  if (y < 1900 || y > 2100) return null;
+  return d;
 }
 
 export interface ColumnInfo {
@@ -152,6 +156,46 @@ export function sumOf(rows: Record<string, unknown>[], valueKey: string | null):
   return total;
 }
 
+const monthFmt = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" });
+
+/** "2026-11" → "November 2026". */
+export function monthLabel(month: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m) return month;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, 1, 12);
+  return monthFmt.format(d);
+}
+
+const monthKeyFmt = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+});
+
+/** The "YYYY-MM" of a date (uses en-CA so the output is already sortable). */
+export function monthOf(date: Date): string {
+  return monthKeyFmt.format(date);
+}
+
+/** "YYYY-MM" of a row — payload date column first, received-at as fallback. */
+export function monthOfRow(row: { payload?: Record<string, unknown>; createdAt: string }, dateKey: string | null): string {
+  if (dateKey) {
+    const d = toDate(row.payload?.[dateKey]);
+    if (d) return monthOf(d);
+  }
+  const d = toDate(row.createdAt) ?? new Date(row.createdAt);
+  return Number.isNaN(d.getTime()) ? "" : monthOf(d);
+}
+
+/** All distinct months in the rows, newest first. */
+export function monthsOfRows(rows: { payload?: Record<string, unknown>; createdAt: string }[], dateKey: string | null): string[] {
+  const set = new Set<string>();
+  for (const row of rows) {
+    const key = monthOfRow(row, dateKey);
+    if (key) set.add(key);
+  }
+  return [...set].sort((a, b) => (a < b ? 1 : -1));
+}
+
 const rupiah = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 
 export function formatRupiah(value: number): string {
@@ -203,8 +247,6 @@ export function formatCell(value: unknown): string {
   if (!s) return "—";
   const num = toNumber(s);
   if (num !== null && s.trim().match(/^-?[\d.,]+$/)) return formatNumber(num);
-  if (s.length > 10 && toDate(s) && DATE_RE.test("")) {
-    return formatDateTime(s);
-  }
+  if (s.length >= 8 && toDate(s) !== null) return formatDateTime(s);
   return s;
 }
