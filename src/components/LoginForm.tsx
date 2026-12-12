@@ -37,7 +37,7 @@ export default function LoginForm() {
 
   return (
     <form onSubmit={submit}>
-      {error && <div className="login-error">{error}</div>}
+      {error && <div className="login-error" role="alert">{error}</div>}
       <div className="field">
         <label htmlFor="username">Username</label>
         <input
@@ -46,7 +46,8 @@ export default function LoginForm() {
           autoComplete="username"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          placeholder="mis. admin"
+          placeholder="username kamu"
+          autoFocus
         />
       </div>
       <div className="field">
@@ -60,8 +61,8 @@ export default function LoginForm() {
           placeholder="••••••••"
         />
       </div>
-      <button className="btn btn-primary" type="submit" disabled={busy}>
-        {busy ? "Memeriksa…" : "Masuk"}
+      <button className="btn btn-primary btn-big" type="submit" disabled={busy || !username || !password}>
+        {busy ? "Memeriksa…" : "Masuk ke SalesDeck"}
       </button>
     </form>
   );

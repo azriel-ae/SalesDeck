@@ -7,11 +7,8 @@ interface Props {
   onCreated: (idProject: string) => void;
 }
 
-/**
- * Adds a project by hand-typed id_project. The id must match the literal
- * the command's SQL uses ('coratcoret' AS id_project) — that exact string
- * is what ties sent rows to this project, so data can never mix.
- */
+/** Registers a project by hand-typed id_project — must match the literal
+ *  the command's SQL uses ('coratcoret' AS id_project). */
 export default function AddProjectDialog({ onClose, onCreated }: Props) {
   const [idProject, setIdProject] = useState("");
   const [name, setName] = useState("");
@@ -45,16 +42,12 @@ export default function AddProjectDialog({ onClose, onCreated }: Props) {
   }
 
   return (
-    <div className="overlay" onClick={onClose} role="presentation">
-      <form
-        className="dialog"
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={submit}
-      >
-        <h2>Tambah project baru</h2>
+    <div className="overlay" onClick={busy ? undefined : onClose} role="presentation">
+      <form className="dialog" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+        <h2>Tambah proyek baru</h2>
         <p className="hint">
-          Tulis id_project secara manual — harus sama dengan literal di SQL
-          command di Drivebase, mis. <code>&apos;coratcoret&apos; AS id_project</code>.
+          Tulis id_project secara manual — harus sama persis dengan literal di SQL command
+          di Drivebase, mis. <code>&apos;coratcoret&apos; AS id_project</code>.
         </p>
         <div className="field">
           <label htmlFor="id_project">id_project *</label>
@@ -79,14 +72,10 @@ export default function AddProjectDialog({ onClose, onCreated }: Props) {
         </div>
         {error && <p className="field-error">{error}</p>}
         <div className="dialog-actions">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
             Batal
           </button>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={busy || !idProject.trim()}
-          >
+          <button type="submit" className="btn btn-primary" disabled={busy || !idProject.trim()}>
             {busy ? "Menyimpan…" : "Simpan project"}
           </button>
         </div>
