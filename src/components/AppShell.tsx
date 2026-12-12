@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import Logo from "./Logo";
 import {
   IconCog,
   IconFolder,
@@ -61,7 +62,7 @@ export default function AppShell({
     <div className={navOpen ? "app nav-open" : "app"}>
       <aside className="sidebar">
         <div className="side-brand">
-          <span className="mark">SD</span>
+          <Logo size={34} />
           <div>
             <div className="t">SalesDeck</div>
             <div className="s">pantau penjualan dari Drivebase</div>
