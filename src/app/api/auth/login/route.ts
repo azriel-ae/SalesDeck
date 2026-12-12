@@ -1,11 +1,24 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE, createSessionToken } from "@/lib/session";
 import { authenticate } from "@/lib/users";
+import { loginKey, lockRemaining, recordLoginFailure, recordLoginSuccess } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
 /** POST { username, password } → signed session cookie (DB or env account). */
 export async function POST(request: Request) {
+  // brute-force throttle — one shared bucket per origin IP
+  const throttleKey = loginKey(request);
+  const lockMs = lockRemaining(throttleKey);
+  if (lockMs > 0) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak percobaan gagal — coba lagi dalam ${Math.ceil(lockMs / 60_000)} menit`,
+      },
+      { status: 429 },
+    );
+  }
+
   const body = (await request.json().catch(() => null)) as
     | { username?: unknown; password?: unknown }
     | null;
@@ -29,11 +42,13 @@ export async function POST(request: Request) {
     );
   }
   if (!user) {
+    recordLoginFailure(throttleKey);
     return NextResponse.json(
       { error: "Username atau password salah" },
       { status: 401 },
     );
   }
+  recordLoginSuccess(throttleKey);
 
   const res = NextResponse.json({ ok: true, role: user.role });
   res.cookies.set(SESSION_COOKIE, createSessionToken(user), {

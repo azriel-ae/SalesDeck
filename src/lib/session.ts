@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
 /**
@@ -33,7 +33,16 @@ export function dashboardPassword(): string {
 }
 
 function sessionSecret(): string {
-  return process.env.SALESDECK_SECRET ?? "salesdeck-session-v1";
+  const explicit = process.env.SALESDECK_SECRET;
+  if (explicit) return explicit;
+  // Fallback unik per deployment: diturunkan dari DATABASE_URL, jadi token
+  // tidak bisa dipalsukan dengan default publik saat SALESDECK_SECRET lupa
+  // diisi. (Ganti DATABASE_URL = semua sesi otomatis logout — aman.)
+  const dbUrl = process.env.DATABASE_URL;
+  if (dbUrl) {
+    return createHash("sha256").update(`salesdeck:${dbUrl}`).digest("hex");
+  }
+  return "salesdeck-session-v1"; // hanya untuk dev lokal tanpa database
 }
 
 function hmac(payload: string): string {
