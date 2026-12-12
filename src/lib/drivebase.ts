@@ -2,9 +2,9 @@ import "server-only";
 
 /**
  * The only way SalesDeck touches data: the Drivebase HTTP API. There is
- * no database client here on purpose — Drivebase's Neon DATABASE_URL is
- * the single database for both apps, reached over /api/sales/* with a
- * shared bearer token.
+ * no database client here on purpose — the database that Drivebase
+ * provisions (from its own DATABASE_URL) is the single database for both
+ * apps, reached over /api/sales/* with a shared bearer token.
  */
 
 const DEFAULT_TOKEN = "salesdeck-dev-token";
