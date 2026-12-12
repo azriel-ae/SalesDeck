@@ -251,7 +251,7 @@ export default function LaporanView({
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `salesdeck_laporan_${(activeProject ?? "proyek").replace(/[^A-Za-z0-9._-]/g, "_")}.csv`;
+    a.download = `salesdeck_laporan_${(activeProject ?? "project").replace(/[^A-Za-z0-9._-]/g, "_")}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     show("Laporan bulanan diunduh (CSV)");
@@ -269,7 +269,7 @@ export default function LaporanView({
       XLSX.utils.book_append_sheet(wb, ws, "Laporan Bulanan");
       XLSX.writeFile(
         wb,
-        `salesdeck_laporan_${(activeProject ?? "proyek").replace(/[^A-Za-z0-9._-]/g, "_")}.xlsx`,
+        `salesdeck_laporan_${(activeProject ?? "project").replace(/[^A-Za-z0-9._-]/g, "_")}.xlsx`,
       );
       show("Laporan bulanan diunduh (Excel)");
     } catch {
@@ -346,7 +346,7 @@ export default function LaporanView({
         <LoadingGhost label="Memuat project…" />
       ) : projectsLoaded && projects.length === 0 ? (
         <EmptyState title="Belum ada project">
-          Buka halaman <Link href="/proyek"><b>Proyek</b></Link> untuk menambah project baru.
+          Buka halaman <Link href="/project"><b>Project</b></Link> untuk menambah project baru.
         </EmptyState>
       ) : !activeProject ? (
         <EmptyState title="Pilih project dulu">
