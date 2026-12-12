@@ -434,7 +434,7 @@ export default function DashboardView({
         <LoadingGhost label="Memuat project…" />
       ) : projectsLoaded && projects.length === 0 ? (
         <EmptyState title="Belum ada project">
-          Buka halaman <Link href="/proyek"><b>Proyek</b></Link> untuk menambah project baru —
+          Buka halaman <Link href="/project"><b>Project</b></Link> untuk menambah project baru —
           id_project harus sama dengan literal di SQL command di Drivebase
           (mis. <code>&apos;coratcoret&apos; AS id_project</code>).
         </EmptyState>
