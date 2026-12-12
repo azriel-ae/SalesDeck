@@ -1788,3 +1788,310 @@ thead th:hover .sort-ind,
     flex: 1;
   }
 }
+
+/* ================================================================== */
+/* Sidebar groups                                                      */
+/* ================================================================== */
+
+.side-nav {
+  gap: 0;
+}
+
+.side-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-group .side-label {
+  padding: 14px 12px 6px;
+}
+
+/* ================================================================== */
+/* Hero band (dashboard)                                               */
+/* ================================================================== */
+
+.hero-band {
+  display: grid;
+  grid-template-columns: 1.05fr 1.5fr;
+  gap: 12px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+
+.hero-card {
+  position: relative;
+  background: linear-gradient(150deg, #132419 0%, var(--side) 62%);
+  border: 1px solid var(--side-line);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  color: var(--side-text);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.hero-card::after {
+  content: "";
+  position: absolute;
+  right: -34px;
+  top: -34px;
+  width: 130px;
+  height: 130px;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, rgba(79, 192, 141, 0.16), rgba(79, 192, 141, 0));
+  pointer-events: none;
+}
+
+.hero-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #9fb3aa;
+}
+
+.hero-k svg {
+  opacity: 0.9;
+}
+
+.hero-v {
+  margin-top: 10px;
+  color: #fff;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+  line-height: 1.1;
+}
+
+.hero-meta {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hero-n {
+  font-size: 12px;
+  color: var(--side-dim);
+}
+
+.spark {
+  width: 100%;
+  height: auto;
+  margin-top: 12px;
+  display: block;
+}
+
+.hero-side {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.stat .ico.t-g {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.stat .ico.t-b {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.stat .ico.t-w {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* ================================================================== */
+/* Target penjualan                                                    */
+/* ================================================================== */
+
+.target-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.tg-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tg-card.now {
+  border-color: var(--accent-line);
+  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 128px);
+}
+
+.tg-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tg-top b {
+  font-size: 15px;
+  letter-spacing: -0.15px;
+}
+
+.tg-nums {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.tg-nums > div {
+  min-width: 0;
+}
+
+.tg-nums .k {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--ink-faint);
+}
+
+.tg-nums .v {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  margin-top: 3px;
+}
+
+.tg-nums .n {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+
+.tg-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tg-bar {
+  flex: 1;
+  height: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.tg-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #4fc08d);
+  border-radius: 6px;
+}
+
+.tg-pct {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  min-width: 38px;
+  text-align: right;
+}
+
+.tg-edit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.tg-edit input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ================================================================== */
+/* Login hero — daftar poin (kembali ke desain awal)                   */
+/* ================================================================== */
+
+.login-hero .points {
+  margin: 30px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.login-hero .points li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 13px 0;
+  border-top: 1px solid var(--side-line);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--side-text);
+}
+
+.login-hero .points li b {
+  color: #fff;
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.login-hero .points .pt-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--side-line);
+  background: var(--side-2);
+  color: #4fc08d;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.login-hero .foot {
+  margin-top: auto;
+  padding-top: 30px;
+  font-size: 12.5px;
+  color: var(--side-dim);
+}
+
+.login-foot {
+  margin-top: 18px;
+  color: var(--ink-faint);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* ================================================================== */
+/* Responsive tambahan (hero & target)                                 */
+/* ================================================================== */
+
+@media (max-width: 1024px) {
+  .hero-band {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-side {
+    grid-template-columns: 1fr;
+  }
+  .tg-nums {
+    grid-template-columns: 1fr 1fr;
+  }
+}
