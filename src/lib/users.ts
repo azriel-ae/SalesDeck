@@ -1,17 +1,17 @@
 import "server-only";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { Pool } from "pg";
 import type { Role, SessionUser } from "./session";
 import { dashboardPassword, dashboardUsername } from "./session";
 
 /**
- * Accounts. SalesDeck's own user table — completely separate from the
- * sales data, which still only ever flows in from Drivebase over HTTP.
+ * Accounts. SalesDeck's own user table, disimpan di Drivebase lewat REST
+ * API (/api/v1) memakai API key project (db_live_...). Tidak ada koneksi
+ * Postgres langsung.
  *
- * - DATABASE_URL set   → users live in the `sd_users` table (a Postgres
- *   project created from Drivebase works fine).
- * - DATABASE_URL unset → single env account (SALESDECK_USERNAME/PASSWORD)
- *   and account management is disabled in the UI.
+ * - API key ada (DRIVEBASE_API_KEY, atau db_live_... yang ditempel di
+ *   DATABASE_URL) → akun disimpan di tabel `sd_users` pada Drivebase.
+ * - API key tidak ada → satu akun dari env (SALESDECK_USERNAME/PASSWORD)
+ *   dan manajemen akun dinonaktifkan di UI.
  */
 
 export interface UserRecord {
@@ -22,10 +22,18 @@ export interface UserRecord {
   lastLogin: string | null;
 }
 
+export class UsersError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export type UsersMode = "db" | "env";
 
 export function usersMode(): UsersMode {
-  return process.env.DATABASE_URL ? "db" : "env";
+  return apiKey() ? "db" : "env";
 }
 
 // ---------------------------------------------------------------------------
@@ -49,82 +57,182 @@ export function verifyPassword(password: string, stored: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Pool
+// Drivebase REST client
 // ---------------------------------------------------------------------------
 
-let pool: Pool | null = null;
-let migration: Promise<void> | null = null;
+const TABLE = "sd_users";
 
-function db(): Pool {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL belum diisi");
-  if (!pool) {
-    let ssl: { rejectUnauthorized: false } | undefined;
-    try {
-      const hostname = new URL(url).hostname;
-      const needsSsl =
-        /sslmode=require/i.test(url) ||
-        /neon\.tech$/i.test(hostname) ||
-        /supabase\.(co|com)$/i.test(hostname) ||
-        /render\.com$/i.test(hostname);
-      if (needsSsl) ssl = { rejectUnauthorized: false };
-    } catch {
-      // leave ssl undefined — let pg decide
-    }
-    pool = new Pool({
-      connectionString: url,
-      ssl,
-      max: 5,
-      idleTimeoutMillis: 20_000,
-      connectionTimeoutMillis: 10_000,
-    });
-  }
-  return pool;
+function clean(v: string | undefined): string {
+  return (v ?? "").trim().replace(/^['"`]+|['"`]+$/g, "").trim();
 }
 
-/** Creates the table (idempotent) and seeds the default admin once. */
-async function ensureUsersTable(): Promise<void> {
-  await db().query(`
-    CREATE TABLE IF NOT EXISTS sd_users (
-      id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      username      text NOT NULL UNIQUE,
-      password_hash text NOT NULL,
-      role          text NOT NULL DEFAULT 'staff',
-      created_at    timestamptz NOT NULL DEFAULT now(),
-      last_login    timestamptz
-    )
-  `);
-  const { rows } = await db().query<{ count: string }>(
-    "SELECT count(*)::text AS count FROM sd_users",
-  );
-  if (Number(rows[0]?.count ?? "0") === 0) {
-    const username = dashboardUsername();
-    await db().query(
-      `INSERT INTO sd_users (username, password_hash, role)
-       VALUES ($1, $2, 'admin')
-       ON CONFLICT (username) DO NOTHING`,
-      [username, hashPassword(dashboardPassword())],
+/** API key project Drivebase. Boleh lewat DRIVEBASE_API_KEY, atau
+ *  db_live_... yang sudah terlanjur ditempel di DATABASE_URL. */
+function apiKey(): string {
+  const explicit = clean(process.env.DRIVEBASE_API_KEY);
+  if (explicit) return explicit;
+  const legacy = clean(process.env.DATABASE_URL).replace(/^DATABASE_URL\s*=\s*/i, "");
+  return /^db_live_/.test(legacy) ? legacy : "";
+}
+
+/** DRIVEBASE_URL boleh root (https://x.vercel.app) atau sudah .../api/v1. */
+function apiBase(): string {
+  const root = clean(process.env.DRIVEBASE_URL)
+    .replace(/\/+$/, "")
+    .replace(/\/(api\/)?v1$/i, "");
+  if (!root) throw new UsersError("DRIVEBASE_URL belum diisi", 503);
+  return `${root}/api/v1`;
+}
+
+function dbName(): string {
+  return clean(process.env.SALESDECK_DB_NAME) || "SalesDeck";
+}
+
+interface Envelope<T> {
+  success?: boolean;
+  data?: T;
+  meta?: { total_matched?: number; has_more?: boolean };
+  error?: { code?: string; message?: string };
+}
+
+class DrivebaseHttpError extends UsersError {
+  code: string;
+  constructor(message: string, status: number, code: string) {
+    super(message, status);
+    this.code = code;
+  }
+}
+
+async function call<T>(
+  method: string,
+  path: string,
+  opts: { query?: Record<string, string>; body?: unknown } = {},
+): Promise<Envelope<T>> {
+  const key = apiKey();
+  if (!key) throw new UsersError("API key Drivebase belum diisi (DRIVEBASE_API_KEY)", 503);
+  const qs = opts.query ? `?${new URLSearchParams(opts.query).toString()}` : "";
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase()}${path}${qs}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${key}`,
+        ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    throw new UsersError(
+      "Tidak bisa menghubungi Drivebase — periksa DRIVEBASE_URL dan status deployment-nya",
+      502,
     );
+  }
+  const json = (await res.json().catch(() => null)) as Envelope<T> | null;
+  if (!res.ok || !json?.success) {
+    const code = json?.error?.code ?? "unknown";
+    let message = json?.error?.message ?? `Drivebase menolak permintaan (HTTP ${res.status})`;
+    if (res.status === 401 || res.status === 403) {
+      message = `API key Drivebase ditolak (${message}) — pastikan memakai key db_live_... dari project yang benar`;
+      throw new DrivebaseHttpError(message, 502, code);
+    }
+    throw new DrivebaseHttpError(message, res.status >= 500 ? 502 : res.status, code);
+  }
+  return json;
+}
+
+// ---------------------------------------------------------------------------
+// Tabel sd_users (dibuat otomatis)
+// ---------------------------------------------------------------------------
+
+interface UserRow {
+  id: string;
+  username: string;
+  username_lower: string;
+  password_hash: string;
+  role: string;
+  last_login: string | null;
+  created_at: string;
+}
+
+let migration: Promise<void> | null = null;
+
+async function ensureTable(): Promise<void> {
+  const name = dbName();
+  const dbs = await call<Array<{ name: string }>>("GET", "/databases");
+  if (!(dbs.data ?? []).some((d) => d.name === name)) {
+    await call("POST", "/databases", {
+      body: { name, description: "Akun login SalesDeck" },
+    });
+  }
+
+  let exists = true;
+  try {
+    await call("GET", `/tables/${TABLE}`);
+  } catch (error) {
+    if (error instanceof DrivebaseHttpError && (error.status === 404 || error.code === "not_found")) {
+      exists = false;
+    } else {
+      throw error;
+    }
+  }
+  if (!exists) {
+    await call("POST", "/tables", {
+      body: {
+        database: name,
+        name: TABLE,
+        columns: [
+          { name: "username", type: "text", required: true },
+          { name: "username_lower", type: "text", required: true },
+          { name: "password_hash", type: "text", required: true },
+          { name: "role", type: "text", required: true },
+          { name: "last_login", type: "text", required: false },
+        ],
+      },
+    });
+  }
+
+  // Seed admin pertama dari env bila tabel masih kosong.
+  const first = await call<UserRow[]>("GET", `/data/${TABLE}`, { query: { limit: "1" } });
+  if ((first.meta?.total_matched ?? first.data?.length ?? 0) === 0) {
+    const username = dashboardUsername();
+    await call("POST", `/data/${TABLE}`, {
+      body: {
+        username,
+        username_lower: username.toLowerCase(),
+        password_hash: hashPassword(dashboardPassword()),
+        role: "admin",
+      },
+    });
   }
 }
 
 function ensure(): Promise<void> {
   if (!migration) {
-    migration = ensureUsersTable().catch((error) => {
-      migration = null; // retry on next cold start
+    migration = ensureTable().catch((error) => {
+      migration = null; // coba lagi di request berikutnya
       throw error;
     });
   }
   return migration;
 }
 
+async function findByUsername(username: string): Promise<UserRow | null> {
+  const res = await call<UserRow[]>("GET", `/data/${TABLE}`, {
+    query: { "filter[username_lower]": username.trim().toLowerCase(), limit: "1" },
+  });
+  return res.data?.[0] ?? null;
+}
+
+function toRole(r: string): Role {
+  return r === "admin" ? "admin" : "staff";
+}
+
 // ---------------------------------------------------------------------------
 // Auth
 // ---------------------------------------------------------------------------
 
-/** Constant-time string compare that tolerates length mismatch —
- *  timingSafeEqual throws on different lengths, which would turn every
- *  wrong-length password into a 500 instead of a clean 401. */
+/** Constant-time string compare that tolerates length mismatch. */
 function envSafeEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
@@ -148,25 +256,18 @@ export async function authenticate(username: string, password: string): Promise<
 
   try {
     await ensure();
-    const { rows } = await db().query<{ username: string; role: string; password_hash: string }>(
-      "SELECT username, role, password_hash FROM sd_users WHERE lower(username) = lower($1) LIMIT 1",
-      [uname],
-    );
-    const user = rows[0];
+    const user = await findByUsername(uname);
     if (!user) return null;
     if (!verifyPassword(password, user.password_hash)) return null;
 
-    db()
-      .query("UPDATE sd_users SET last_login = now() WHERE lower(username) = lower($1)", [uname])
-      .catch(() => undefined);
+    call("PATCH", `/data/${TABLE}/${user.id}`, {
+      body: { last_login: new Date().toISOString() },
+    }).catch(() => undefined);
 
-    return {
-      username: user.username,
-      role: user.role === "admin" ? "admin" : "staff",
-    };
+    return { username: user.username, role: toRole(user.role) };
   } catch {
-    // Database unreachable — fall back to the env account so the owner can
-    // still sign in instead of being locked out by a bad DATABASE_URL.
+    // Drivebase tak terjangkau — akun env tetap bisa masuk supaya pemilik
+    // tidak terkunci keluar.
     return envVerify(uname, password) ? { username: dashboardUsername(), role: "admin" } : null;
   }
 }
@@ -175,22 +276,27 @@ export async function authenticate(username: string, password: string): Promise<
 // Management (admin only)
 // ---------------------------------------------------------------------------
 
-export async function listUsers(): Promise<UserRecord[]> {
-  await ensure();
-  const { rows } = await db().query<{
-    id: string;
-    username: string;
-    role: string;
-    created_at: Date;
-    last_login: Date | null;
-  }>("SELECT id, username, role, created_at, last_login FROM sd_users ORDER BY created_at ASC");
-  return rows.map((r) => ({
+function toRecord(r: UserRow): UserRecord {
+  return {
     id: r.id,
     username: r.username,
-    role: r.role === "admin" ? "admin" : "staff",
+    role: toRole(r.role),
     createdAt: new Date(r.created_at).toISOString(),
     lastLogin: r.last_login ? new Date(r.last_login).toISOString() : null,
-  }));
+  };
+}
+
+export async function listUsers(): Promise<UserRecord[]> {
+  await ensure();
+  const all: UserRow[] = [];
+  for (let offset = 0; offset < 5000; offset += 100) {
+    const res = await call<UserRow[]>("GET", `/data/${TABLE}`, {
+      query: { limit: "100", offset: String(offset), sort: "__created_at" },
+    });
+    all.push(...(res.data ?? []));
+    if (!res.meta?.has_more) break;
+  }
+  return all.map(toRecord);
 }
 
 export const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,32}$/;
@@ -210,56 +316,43 @@ export async function createUser(
     throw new UsersError("Password minimal 8 karakter", 400);
   }
   await ensure();
-  try {
-    const { rows } = await db().query<{
-      id: string;
-      username: string;
-      role: string;
-      created_at: Date;
-      last_login: null;
-    }>(
-      `INSERT INTO sd_users (username, password_hash, role)
-       VALUES ($1, $2, $3)
-       RETURNING id, username, role, created_at, last_login`,
-      [username, hashPassword(password), role],
-    );
-    const r = rows[0];
-    return {
-      id: r.id,
-      username: r.username,
-      role: r.role === "admin" ? "admin" : "staff",
-      createdAt: new Date(r.created_at).toISOString(),
-      lastLogin: null,
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (/duplicate key|unique/i.test(message)) {
-      throw new UsersError("Username sudah dipakai", 409);
-    }
-    throw new UsersError("Gagal menyimpan akun baru", 500);
+  if (await findByUsername(username)) {
+    throw new UsersError("Username sudah dipakai", 409);
   }
+  const res = await call<UserRow>("POST", `/data/${TABLE}`, {
+    body: {
+      username,
+      username_lower: username.toLowerCase(),
+      password_hash: hashPassword(password),
+      role,
+    },
+  });
+  if (!res.data) throw new UsersError("Gagal menyimpan akun baru", 500);
+  return toRecord(res.data);
 }
 
 export async function deleteUser(id: string, actingUsername: string): Promise<void> {
   await ensure();
-  const { rows } = await db().query<{ username: string; role: string }>(
-    "SELECT username, role FROM sd_users WHERE id = $1",
-    [id],
-  );
-  const target = rows[0];
+  let target: UserRow | null = null;
+  try {
+    const res = await call<UserRow>("GET", `/data/${TABLE}/${encodeURIComponent(id)}`);
+    target = res.data ?? null;
+  } catch (error) {
+    if (!(error instanceof DrivebaseHttpError && error.status === 404)) throw error;
+  }
   if (!target) throw new UsersError("Akun tidak ditemukan", 404);
   if (target.username.toLowerCase() === actingUsername.toLowerCase()) {
     throw new UsersError("Tidak bisa menghapus akun sendiri", 400);
   }
   if (target.role === "admin") {
-    const { rows: admins } = await db().query<{ count: string }>(
-      "SELECT count(*)::text AS count FROM sd_users WHERE role = 'admin'",
-    );
-    if (Number(admins[0]?.count ?? "0") <= 1) {
+    const admins = await call<UserRow[]>("GET", `/data/${TABLE}`, {
+      query: { "filter[role]": "admin", limit: "1" },
+    });
+    if ((admins.meta?.total_matched ?? 0) <= 1) {
       throw new UsersError("Minimal harus ada satu admin tersisa", 400);
     }
   }
-  await db().query("DELETE FROM sd_users WHERE id = $1", [id]);
+  await call("DELETE", `/data/${TABLE}/${encodeURIComponent(id)}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -276,16 +369,9 @@ export async function changeOwnPassword(
   }
   const auth = await authenticate(username, currentPassword);
   if (!auth) throw new UsersError("Password saat ini salah", 401);
-  await db().query(
-    "UPDATE sd_users SET password_hash = $1 WHERE lower(username) = lower($2)",
-    [hashPassword(newPassword), username],
-  );
-}
-
-export class UsersError extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
-  }
+  const user = await findByUsername(username);
+  if (!user) throw new UsersError("Akun tidak ditemukan di database", 404);
+  await call("PATCH", `/data/${TABLE}/${user.id}`, {
+    body: { password_hash: hashPassword(newPassword) },
+  });
 }
