@@ -153,3 +153,23 @@ export const IconSend = (p: P) =>
     <path d="M21 3 3 10.5l7 3 3 7L21 3z" />
     <path d="M10 13.5 21 3" />
   </> });
+
+export const IconTarget = (p: P) =>
+  base({ ...p, children: <>
+    <circle cx="12" cy="12" r="8.6" />
+    <circle cx="12" cy="12" r="5" />
+    <circle cx="12" cy="12" r="1.4" />
+  </> });
+
+export const IconFlag = (p: P) =>
+  base({ ...p, children: <>
+    <path d="M5 21V3.8" />
+    <path d="M5 4.5h13.5l-2.8 4 2.8 4H5" />
+  </> });
+
+export const IconTrophy = (p: P) =>
+  base({ ...p, children: <>
+    <path d="M7 4h10v6a5 5 0 0 1-10 0V4z" />
+    <path d="M7 5.5H4.5v1.8a3 3 0 0 0 3 3M17 5.5h2.5v1.8a3 3 0 0 1-3 3" />
+    <path d="M12 15v3.5M8.5 20.5h7" />
+  </> });

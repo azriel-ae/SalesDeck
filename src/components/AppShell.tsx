@@ -6,12 +6,14 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import Logo from "./Logo";
 import {
+  IconChart,
   IconCog,
   IconFolder,
   IconGrid,
   IconLogout,
   IconMenu,
   IconReceipt,
+  IconTarget,
   IconUsers,
 } from "./icons";
 
@@ -20,18 +22,44 @@ export interface AppShellUser {
   role: "admin" | "staff";
 }
 
-const NAV: { href: string; label: string; icon: (p: { size?: number }) => ReactNode; adminOnly?: boolean }[] = [
-  { href: "/", label: "Dashboard", icon: IconGrid },
-  { href: "/transaksi", label: "Detail Transaksi", icon: IconReceipt },
-  { href: "/proyek", label: "Proyek", icon: IconFolder },
-  { href: "/akun", label: "Kelola Akun", icon: IconUsers, adminOnly: true },
-  { href: "/pengaturan", label: "Pengaturan", icon: IconCog },
+interface NavItem {
+  href: string;
+  label: string;
+  icon: (p: { size?: number }) => ReactNode;
+  adminOnly?: boolean;
+}
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: "Utama",
+    items: [
+      { href: "/", label: "Dashboard", icon: IconGrid },
+      { href: "/transaksi", label: "Detail Transaksi", icon: IconReceipt },
+      { href: "/proyek", label: "Proyek", icon: IconFolder },
+    ],
+  },
+  {
+    label: "Analitik",
+    items: [
+      { href: "/laporan", label: "Laporan Bulanan", icon: IconChart },
+      { href: "/target", label: "Target Penjualan", icon: IconTarget },
+    ],
+  },
+  {
+    label: "Manajemen",
+    items: [
+      { href: "/akun", label: "Kelola Akun", icon: IconUsers, adminOnly: true },
+      { href: "/pengaturan", label: "Pengaturan", icon: IconCog },
+    ],
+  },
 ];
 
 const TITLES: Record<string, string> = {
   "/": "Dashboard",
   "/transaksi": "Detail Transaksi",
   "/proyek": "Proyek",
+  "/laporan": "Laporan Bulanan",
+  "/target": "Target Penjualan",
   "/akun": "Kelola Akun",
   "/pengaturan": "Pengaturan",
 };
@@ -48,7 +76,6 @@ export default function AppShell({
   const [navOpen, setNavOpen] = useState(false);
 
   const title = TITLES[pathname] ?? "SalesDeck";
-  const items = NAV.filter((n) => !n.adminOnly || user.role === "admin");
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -69,22 +96,32 @@ export default function AppShell({
           </div>
         </div>
 
-        <div className="side-label">Menu</div>
         <nav className="side-nav">
-          {items.map((item) => {
-            const active =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            const Icon = item.icon;
+          {NAV_GROUPS.map((group) => {
+            const items = group.items.filter(
+              (n) => !n.adminOnly || user.role === "admin",
+            );
+            if (items.length === 0) return null;
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={active ? "side-link on" : "side-link"}
-                onClick={() => setNavOpen(false)}
-              >
-                <Icon size={19} />
-                {item.label}
-              </Link>
+              <div className="side-group" key={group.label}>
+                <div className="side-label">{group.label}</div>
+                {items.map((item) => {
+                  const active =
+                    item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={active ? "side-link on" : "side-link"}
+                      onClick={() => setNavOpen(false)}
+                    >
+                      <Icon size={19} />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
