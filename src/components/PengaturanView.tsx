@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { Banner, useToast } from "./ui";
-import { IconCheck, IconLink, IconSend, IconWallet } from "./icons";
+import { IconLink } from "./icons";
 
 interface Integration {
   drivebaseUrl: string;
@@ -90,7 +90,7 @@ export default function PengaturanView({
       <div className="page-head">
         <div>
           <h1>Pengaturan</h1>
-          <p className="sub">Akun kamu, status integrasi ke Drivebase, dan panduan env var.</p>
+          <p className="sub">Akun kamu dan status koneksi Drivebase.</p>
         </div>
       </div>
 
@@ -103,7 +103,7 @@ export default function PengaturanView({
             <div>
               <h2>Akun kamu</h2>
               <span className="sub">
-                masuk sebagai <b>{username}</b> · {mode === "db" ? "mode database" : "mode env tunggal"}
+                masuk sebagai <b>{username}</b>
               </span>
             </div>
           </div>
@@ -148,10 +148,7 @@ export default function PengaturanView({
             </form>
           ) : (
             <p style={{ fontSize: 14, color: "var(--ink-soft)", margin: 0 }}>
-              Password akun tunggal diatur lewat env var{" "}
-              <code>SALESDECK_PASSWORD</code> di Vercel. Aktifkan{" "}
-              <code>DATABASE_URL</code> (lihat halaman <b>Kelola Akun</b>) supaya password
-              bisa diganti langsung dari sini.
+              Penyimpanan akun belum aktif — ganti password bisa dipakai setelah aktif.
             </p>
           )}
         </section>
@@ -186,7 +183,7 @@ export default function PengaturanView({
             )}
           </div>
           <div className="kv"><span>Project terdaftar</span><b>{integration?.projectCount ?? "—"}</b></div>
-          <div className="kv"><span>Akun (sd_users)</span><b>{integration ? (integration.usersMode === "db" ? "mode database" : "mode env tunggal") : "—"}</b></div>
+          <div className="kv"><span>Penyimpanan akun</span><b>{integration ? (integration.usersMode === "db" ? "aktif" : "belum aktif") : "—"}</b></div>
 
           {integration && !integration.reachable && integration.error && (
             <p className="hint" style={{ color: "var(--danger)", marginTop: 10 }}>
@@ -198,39 +195,6 @@ export default function PengaturanView({
               <IconLink size={14} /> {integration.drivebaseUrl}
             </p>
           )}
-        </section>
-
-        {/* ----- panduan token ----- */}
-        <section className="card" style={{ gridColumn: "1 / -1" }}>
-          <div className="card-head">
-            <div>
-              <h2>Cara data masuk ke SalesDeck</h2>
-              <span className="sub">hubungkan dua deployment dengan token yang sama</span>
-            </div>
-            <span className="chip accent"><IconSend size={14} /> satu arah</span>
-          </div>
-          <div className="kv">
-            <span><IconWallet size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} /> Aliran data</span>
-            <b>Drivebase (kirim) → SalesDeck (terima)</b>
-          </div>
-          <div className="kv"><span>Env di Drivebase</span><b><code>SALESDECK_API_TOKEN</code></b></div>
-          <div className="kv"><span>Env di SalesDeck</span><b><code>SALESDECK_TOKEN</code></b></div>
-          <div className="kv"><span>Nilainya</span><b>harus sama persis di kedua project Vercel</b></div>
-          <p className="hint" style={{ marginTop: 12 }}>
-            Belum pasang token? Jalankan <code>openssl rand -hex 32</code> di terminal,
-            salin hasilnya ke <b>SALESDECK_API_TOKEN</b> (env project Drivebase) dan{" "}
-            <b>SALESDECK_TOKEN</b> (env project SalesDeck), lalu redeploy keduanya. Env lain
-            SalesDeck: <code>DRIVEBASE_URL</code>, <code>SALESDECK_USERNAME</code>,{" "}
-            <code>SALESDECK_PASSWORD</code>, <code>SALESDECK_SECRET</code>, dan opsional{" "}
-            <code>DATABASE_URL</code> untuk multi-akun.
-          </p>
-          <p className="hint" style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8 }}>
-            <IconCheck size={15} style={{ color: "var(--accent-deep)", flex: "none", marginTop: 2 }} />
-            <span>
-              Hapus data di SalesDeck hanya memengaruhi salinan dashboard — data asli di
-              Drivebase aman, dan kirim ulang akan memulihkan baris yang terhapus.
-            </span>
-          </p>
         </section>
       </div>
 
