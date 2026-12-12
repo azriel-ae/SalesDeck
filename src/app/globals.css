@@ -2095,3 +2095,25 @@ thead th:hover .sort-ind,
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ================================================================== */
+/* Polish: cegah donut & kartu grafik meluber ke luar kartu             */
+/* ================================================================== */
+
+.chart-grid > .card {
+  min-width: 0;
+}
+
+.cat-flex {
+  min-width: 0;
+}
+
+.donut-wrap {
+  flex: none;
+  max-width: 56%;
+  min-width: 0;
+}
+
+.donut-legend {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
